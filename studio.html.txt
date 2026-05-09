@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Il Mio Study Hub</title>
+    <!-- Includiamo Chart.js per il grafico dei voti -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #4A90E2;
+            --bg: #f4f7f6;
+            --card-bg: #ffffff;
+            --text: #333;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { text-align: center; color: var(--primary); }
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .card {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        .card h2 { margin-top: 0; font-size: 1.2em; color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        
+        /* Input & Buttons */
+        input, select, button { padding: 8px; margin: 5px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        button { background-color: var(--primary); color: white; border: none; cursor: pointer; transition: 0.3s; }
+        button:hover { background-color: #357ABD; }
+        
+        /* Pomodoro */
+        #timer-display { font-size: 3em; font-weight: bold; text-align: center; margin: 20px 0; }
+        .pomodoro-controls { display: flex; justify-content: center; gap: 10px; }
+        
+        /* Calendario */
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; margin-top: 10px; }
+        .day { padding: 10px; background: #eee; border-radius: 5px; cursor: pointer; position: relative; }
+        .day:hover { background: #ddd; }
+        .day.today { background: var(--primary); color: white; }
+        .day.has-event::after { content: '•'; color: red; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); font-size: 1.2em; }
+        
+        /* Voti */
+        .voti-list { list-style: none; padding: 0; max-height: 150px; overflow-y: auto; }
+        .voti-list li { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #eee; }
+        .media-display { font-size: 1.2em; font-weight: bold; text-align: center; margin: 10px 0; color: #27ae60; }
+        
+        /* Planner */
+        .task-list { list-style: none; padding: 0; }
+        .task-list li { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+        .task-list li.completed { text-decoration: line-through; color: #888; }
+        
+        /* Achievements */
+        .achievement { background: #fff3cd; color: #856404; padding: 10px; margin-bottom: 10px; border-radius: 5px; border-left: 5px solid #ffeeba; }
+        
+        /* Modal Notifica */
+        #notifica { display: none; position: fixed; top: 20px; right: 20px; background: #d4edda; color: #155724; padding: 15px; border-radius: 5px; box-shadow: 0 4px 6px rgba(0,0,0,0.2); z-index: 1000; }
+    </style>
+</head>
+<body>
+
+    <h1>📚 Il Mio Study Hub</h1>
+    <div id="notifica"></div>
+
+    <div class="dashboard">
+        
+        <!-- POMODORO TIMER -->
+        <div class="card">
+            <h2>🍅 Pomodoro Timer</h2>
+            <div>
+                <label>Minuti:</label>
+                <input type="number" id="pomo-mins" value="25" min="1" style="width: 60px;">
+            </div>
+            <div id="timer-display">25:00</div>
+            <div class="pomodoro-controls">
+                <button onclick="startTimer()">Avvia</button>
+                <button onclick="pauseTimer()">Pausa</button>
+                <button onclick="resetTimer()">Reset</button>
+            </div>
+            <p style="text-align: center; font-size: 0.9em; margin-top: 15px;">Sessioni completate: <span id="pomo-count">0</span></p>
+        </div>
+
+        <!-- PLANNER MATERIE -->
+        <div class="card">
+            <h2>📝 Planner Materie</h2>
+            <div style="display: flex; gap: 5px;">
+                <input type="text" id="task-input" placeholder="Es. Studiare Cap. 3 di Storia" style="flex-grow: 1;">
+                <button onclick="addTask()">Aggiungi</button>
+            </div>
+            <ul class="task-list" id="task-list"></ul>
+        </div>
+
+        <!-- TRACKER VOTI E MEDIA -->
+        <div class="card">
+            <h2>📈 Tracker Voti</h2>
+            <div style="display: flex; gap: 5px;">
+                <input type="text" id="voto-materia" placeholder="Materia" style="flex-grow: 1;">
+                <input type="number" id="voto-valore" placeholder="Voto" step="0.25" min="1" max="10" style="width: 70px;">
+                <button onclick="addVoto()">Salva</button>
+            </div>
+            <div class="media-display">Media: <span id="media-voti">-</span></div>
+            <ul class="voti-list" id="voti-list"></ul>
+            <canvas id="votiChart" width="400" height="200"></canvas>
+        </div>
+
+        <!-- CALENDARIO -->
+        <div class="card">
+            <h2>📅 Calendario (<span id="mese-corrente"></span>)</h2>
+            <div style="display: flex; gap: 5px; margin-bottom: 10px;">
+                <input type="number" id="giorno-evento" placeholder="Giorno" min="1" max="31" style="width: 70px;">
+                <input type="text" id="testo-evento" placeholder="Es. Verifica Mate" style="flex-grow: 1;">
+                <button onclick="addEvento()">Aggiungi</button>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-weight: bold; font-size: 0.8em;">
+                <div>LUN</div><div>MAR</div><div>MER</div><div>GIO</div><div>VEN</div><div>SAB</div><div>DOM</div>
+            </div>
+            <div class="calendar-grid" id="calendar"></div>
+            <div id="eventi-del-giorno" style="margin-top: 10px; font-size: 0.9em; color: #555;"></div>
+        </div>
+
+        <!-- BACHECA ACHIEVEMENT -->
+        <div class="card">
+            <h2>🏆 Bacheca Achievement</h2>
+            <div id="achievement-list">
+                <!-- Achievements verranno inseriti qui -->
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- POMODORO TIMER ---
+        let timer;
+        let timeLeft = 25 * 60;
+        let isRunning = false;
+        let sessionCount = 0;
+
+        function updateDisplay() {
+            let m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+            let s = (timeLeft % 60).toString().padStart(2, '0');
+            document.getElementById('timer-display').innerText = `${m}:${s}`;
+        }
+
+        function startTimer() {
+            if (isRunning) return;
+            let inputMins = document.getElementById('pomo-mins').value;
+            if(timeLeft === 0 || timeLeft === 25*60) timeLeft = inputMins * 60;
+            
+            isRunning = true;
+            timer = setInterval(() => {
+                if (timeLeft > 0) {
+                    timeLeft--;
+                    updateDisplay();
+                } else {
+                    clearInterval(timer);
+                    isRunning = false;
+                    sessionCount++;
+                    document.getElementById('pomo-count').innerText = sessionCount;
+                    checkAchievements();
+                    mostraNotifica("Timer scaduto! Ottimo lavoro, fai una pausa.");
+                }
+            }, 1000);
+        }
+
+        function pauseTimer() { clearInterval(timer); isRunning = false; }
+        function resetTimer() { 
+            clearInterval(timer); 
+            isRunning = false; 
+            timeLeft = document.getElementById('pomo-mins').value * 60; 
+            updateDisplay(); 
+        }
+        document.getElementById('pomo-mins').addEventListener('change', resetTimer);
+
+        // --- ACHIEVEMENTS ---
+        let achievements = [];
+        function checkAchievements() {
+            if (sessionCount === 2 && !achievements.includes('Motivazione Iniziale')) {
+                sbloccaAchievement('Motivazione Iniziale', 'Hai completato 2 Pomodori! Continua così, la costanza è la chiave del successo! 🚀');
+            }
+            if (sessionCount === 5 && !achievements.includes('Studente di Ferro')) {
+                sbloccaAchievement('Studente di Ferro', 'Ben 5 Pomodori completati oggi! Sei inarrestabile! 🔥');
+            }
+        }
+
+        function sbloccaAchievement(titolo, messaggio) {
+            achievements.push(titolo);
+            mostraNotifica(`🏆 Nuovo Achievement: ${titolo}!`);
+            let achDiv = document.createElement('div');
+            achDiv.className = 'achievement';
+            achDiv.innerHTML = `<strong>${titolo}</strong><br>${messaggio}`;
+            document.getElementById('achievement-list').appendChild(achDiv);
+        }
+
+        function mostraNotifica(testo) {
+            let notif = document.getElementById('notifica');
+            notif.innerText = testo;
+            notif.style.display = 'block';
+            setTimeout(() => notif.style.display = 'none', 5000);
+        }
+
+        // --- PLANNER ---
+        function addTask() {
+            let input = document.getElementById('task-input');
+            if(input.value.trim() === '') return;
+            let li = document.createElement('li');
+            li.innerHTML = `<input type="checkbox" onchange="this.parentElement.classList.toggle('completed')"> ${input.value}`;
+            document.getElementById('task-list').appendChild(li);
+            input.value = '';
+        }
+
+        // --- TRACKER VOTI ---
+        let voti = [];
+        let chartInstance = null;
+
+        function addVoto() {
+            let materia = document.getElementById('voto-materia').value;
+            let voto = parseFloat(document.getElementById('voto-valore').value);
+            if(materia === '' || isNaN(voto)) return;
+
+            voti.push({ materia, voto });
+            document.getElementById('voto-materia').value = '';
+            document.getElementById('voto-valore').value = '';
+            
+            aggiornaVoti();
+        }
+
+        function aggiornaVoti() {
+            let list = document.getElementById('voti-list');
+            list.innerHTML = '';
+            let somma = 0;
+            voti.forEach(v => {
+                somma += v.voto;
+                list.innerHTML += `<li><span>${v.materia}</span> <strong>${v.voto}</strong></li>`;
+            });
+            let media = (somma / voti.length).toFixed(2);
+            document.getElementById('media-voti').innerText = isNaN(media) ? '-' : media;
+            aggiornaGrafico();
+        }
+
+        function aggiornaGrafico() {
+            let ctx = document.getElementById('votiChart').getContext('2d');
+            let labels = voti.map(v => v.materia);
+            let data = voti.map(v => v.voto);
+
+            if(chartInstance) chartInstance.destroy();
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Andamento Voti',
+                        data: data,
+                        borderColor: '#4A90E2',
+                        backgroundColor: 'rgba(74, 144, 226, 0.2)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.3
+                    }]
+                },
+                options: { scales: { y: { min: 0, max: 10 } } }
+            });
+        }
+
+        // --- CALENDARIO (Semplificato per il mese corrente) ---
+        let eventi = {}; 
+        let dataOdierna = new Date();
+
+        function generaCalendario() {
+            let meseNomi = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
+            document.getElementById('mese-corrente').innerText = `${meseNomi[dataOdierna.getMonth()]} ${dataOdierna.getFullYear()}`;
+            
+            let giorniNelMese = new Date(dataOdierna.getFullYear(), dataOdierna.getMonth() + 1, 0).getDate();
+            let cal = document.getElementById('calendar');
+            cal.innerHTML = '';
+
+            for(let i = 1; i <= giorniNelMese; i++) {
+                let div = document.createElement('div');
+                div.className = 'day';
+                if(i === dataOdierna.getDate()) div.classList.add('today');
+                if(eventi[i]) div.classList.add('has-event');
+                div.innerText = i;
+                div.onclick = () => mostraEventiGiorno(i);
+                cal.appendChild(div);
+            }
+        }
+
+        function addEvento() {
+            let giorno = parseInt(document.getElementById('giorno-evento').value);
+            let testo = document.getElementById('testo-evento').value;
+            if(isNaN(giorno) || testo.trim() === '') return;
+
+            if(!eventi[giorno]) eventi[giorno] = [];
+            eventi[giorno].push(testo);
+            
+            document.getElementById('giorno-evento').value = '';
+            document.getElementById('testo-evento').value = '';
+            generaCalendario();
+        }
+
+        function mostraEventiGiorno(giorno) {
+            let testo = `Nessun evento per il ${giorno}.`;
+            if(eventi[giorno]) {
+                testo = `Eventi del ${giorno}: ${eventi[giorno].join(', ')}`;
+            }
+            document.getElementById('eventi-del-giorno').innerText = testo;
+        }
+
+        // Inizializzazione
+        generaCalendario();
+    </script>
+</body>
+</html>
